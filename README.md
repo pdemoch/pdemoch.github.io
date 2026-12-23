@@ -20,3 +20,6 @@ No build step or third-party JavaScript dependencies. Serve the root with a stat
 - Astronaut and portrait: existing artistic assets.
 
 Photographic backgrounds are fetched from official external hosts; WebGL pixel access requires CORS. Static photographs remain the fallback. The animated matter is an artistic simulation, not astronomical time-lapse. Reduced-motion and pause preferences stop animation. Direct links, wheel, keyboard and touch navigation are retained.
+
+## Cosmic Passage
+A temporary Canvas 2D star-flight covers navigation, normally 300 ms departure + 800 ms preparation + 400 ms arrival. Images decode while the cover is visible; the destination renderer prepares underneath it. Slow resources have bounded waits (up to approximately 3.2 seconds total under normal scheduling), then static image fallback. The canvas is removed and its frame loop stopped on arrival. Reduced-motion and paused effects skip the flight. Repeated navigation is locked during the passage.

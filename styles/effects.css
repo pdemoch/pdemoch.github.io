@@ -13,3 +13,16 @@ html.motion-paused .photo-reconstruction,html.motion-paused .cursor-trail-canvas
 html.motion-paused .chapter-copy>*,html.motion-paused .chapter-mode .chapter{animation:none!important}
 @media(prefers-reduced-motion:reduce){.photo-reconstruction,.cursor-trail-canvas{display:none!important}.chapter-mode .is-active .chapter-copy>*{animation:none!important}}
 @media(hover:none){.cursor-trail-canvas{display:none!important}}
+
+/* Cosmic Passage: an ephemeral cover, no permanent rendering cost. */
+.cosmic-passage{position:fixed;inset:0;width:100%;height:100%;z-index:35;opacity:0;pointer-events:none;background:#030711;transition:opacity 300ms cubic-bezier(.4,0,.2,1)}
+.cosmic-passage.is-covering{opacity:1}
+.cosmic-passage.is-arriving{opacity:0;transition-duration:400ms}
+html.passage-active .chapter{transition:none!important}
+html.passage-active:not(.passage-arriving) .chapter-copy{opacity:0;transition:opacity 300ms ease}
+html.passage-active:not(.passage-arriving) .chapter-copy>*{animation:none!important}
+html.passage-active.passage-arriving .chapter-copy{opacity:1}
+html.passage-active .cursor-trail-canvas{display:none}
+html.motion-paused .cosmic-passage{display:none}
+html.motion-paused .chapter{transition:none!important}
+@media(prefers-reduced-motion:reduce){.cosmic-passage{display:none!important}}
