@@ -8,7 +8,18 @@ Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then((
  const canvas=document.createElement('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Retrato de Philipe com traje de astronauta interativo');
  const ctx=canvas.getContext('2d');if(!ctx)return;
  const W=suit.naturalWidth,H=suit.naturalHeight;canvas.width=W;canvas.height=H;
- const mask=document.createElement('canvas');mask.width=W;mask.height=H;const mx=mask.getContext('2d');
+ const mask=document.createElement('canvas');const M=Math.min(384,W);mask.width=M;mask.height=Math.round(H*M/W);const N=mask.height;const mx=mask.getContext('2d',{willReadFrequently:true});
+ const brushSprite=document.createElement('canvas');brushSprite.width=brushSprite.height=192;
+ const bx=brushSprite.getContext('2d'),bd=bx.createImageData(192,192);
+ const clamp=v=>Math.max(0,Math.min(1,v));const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
+ for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+  const u=(x-96)/96,v=(y-96)/96,d=Math.hypot(u,v),theta=Math.atan2(v,u);
+  const noise=.055*Math.sin(u*17+Math.cos(v*11)*2)+.045*Math.cos(v*29+u*12)+.022*Math.sin((u+v)*61)+.035*Math.sin(theta*9+d*21);
+  const a=smooth((.95-d+noise)/.32),i=(y*192+x)*4;bd.data[i]=bd.data[i+1]=bd.data[i+2]=255;bd.data[i+3]=Math.round(a*255);
+ }
+ bx.putImageData(bd,0,0);
+ const edge=document.createElement('canvas');edge.width=M;edge.height=N;const ex=edge.getContext('2d'),ed=ex.createImageData(M,N);
+ const glows=document.createElement('canvas');glows.width=W;glows.height=H;const gx=glows.getContext('2d');
  const overlay=document.createElement('canvas');overlay.width=W;overlay.height=H;const ox=overlay.getContext('2d');
  const under=document.createElement('canvas');under.width=W;under.height=H;const ux=under.getContext('2d');
  if(portrait.naturalWidth!==W||portrait.naturalHeight!==H)throw Error('Unaligned asset dimensions');canvas.style.aspectRatio=W+'/'+H;
@@ -20,17 +31,33 @@ Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then((
  const text=()=>{toggle.dataset.pt=whole?'Restaurar traje':'Revelar retrato';toggle.dataset.en=whole?'Restore suit':'Reveal portrait';const en=document.documentElement.lang==='en';toggle.textContent=en?toggle.dataset.en:toggle.dataset.pt;hint.textContent=en?hint.dataset.en:hint.dataset.pt;toggle.setAttribute('aria-pressed',String(whole))};
  const queue=()=>{if(!raf)raf=requestAnimationFrame(draw)};
  function draw(now){
-  raf=0;mx.clearRect(0,0,W,H);
-  if(whole){mx.fillStyle='#fff';mx.fillRect(0,0,W,H)}else{
+  raf=0;mx.clearRect(0,0,M,N);mx.globalAlpha=1;
+  if(whole){mx.fillStyle='#fff';mx.fillRect(0,0,M,N)}else{
    spots=spots.filter(s=>now-s.t<2300);
    for(const s of spots){const age=(now-s.t)/2300;const a=Math.min(1,(now-s.t)/100)*Math.pow(1-age,.75);const r=W*.125*(1+age*.35);
-    const g=mx.createRadialGradient(s.x,s.y,0,s.x,s.y,r);g.addColorStop(0,'rgba(255,255,255,'+a+')');g.addColorStop(.48,'rgba(255,255,255,'+(a*.93)+')');g.addColorStop(1,'rgba(255,255,255,0)');mx.fillStyle=g;mx.fillRect(s.x-r,s.y-r,r*2,r*2);
+    const z=r*M/W;mx.globalAlpha=a;mx.drawImage(brushSprite,s.x*M/W-z,s.y*N/H-z,z*2,z*2);
    }
   }
   // Complementary alpha masks prevent clothing/hair leaking outside the intact suit.
-  ux.globalCompositeOperation='source-over';ux.clearRect(0,0,W,H);ux.drawImage(portrait,0,0,W,H);ux.globalCompositeOperation='destination-in';ux.drawImage(mask,0,0);ux.globalCompositeOperation='source-over';
-  ox.globalCompositeOperation='source-over';ox.clearRect(0,0,W,H);ox.drawImage(suit,0,0,W,H);ox.globalCompositeOperation='destination-out';ox.drawImage(mask,0,0);ox.globalCompositeOperation='source-over';
+  ux.globalCompositeOperation='source-over';ux.clearRect(0,0,W,H);ux.drawImage(portrait,0,0,W,H);ux.globalCompositeOperation='destination-in';ux.drawImage(mask,0,0,W,H);ux.globalCompositeOperation='source-over';
+  ox.globalCompositeOperation='source-over';ox.clearRect(0,0,W,H);ox.drawImage(suit,0,0,W,H);ox.globalCompositeOperation='destination-out';ox.drawImage(mask,0,0,W,H);ox.globalCompositeOperation='source-over';
   ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,W,H);ctx.drawImage(overlay,0,0);ctx.globalCompositeOperation='lighter';ctx.drawImage(under,0,0);ctx.globalCompositeOperation='source-over';
+  // A luminous irregular dissociation front, clipped to the actual suit silhouette.
+  if(spots.length&&!whole){
+   mx.globalAlpha=1;const md=mx.getImageData(0,0,M,N).data;
+   for(let y=0;y<N;y++)for(let x=0;x<M;x++){
+    const i=(y*M+x)*4,a=md[i+3]/255;
+    const band=Math.exp(-Math.pow((a-.48)/.115,2));
+    const hash=Math.sin(x*127.1+y*311.7)*43758.5453;const n=hash-Math.floor(hash);
+    const vein=.22+.78*Math.pow(.5+.5*Math.sin(x*.73+y*.49+Math.sin(y*.2)*3),7);
+    const spark=n>.976?(.5+.5*Math.sin(now*.005+n*104))*.95:0;
+    ed.data[i]=spark>.5?245:85;ed.data[i+1]=spark>.5?220:175;ed.data[i+2]=255;ed.data[i+3]=Math.round(255*clamp(band*(vein*.46+spark)));
+   }
+   ex.putImageData(ed,0,0);
+   gx.globalCompositeOperation='source-over';gx.clearRect(0,0,W,H);gx.drawImage(edge,0,0,W,H);
+   gx.globalCompositeOperation='destination-in';gx.drawImage(suit,0,0,W,H);gx.globalCompositeOperation='source-over';
+   ctx.globalCompositeOperation='lighter';ctx.drawImage(glows,0,0);ctx.globalCompositeOperation='source-over';
+  }
   if(spots.length&&!whole)queue();
  }
  function brush(e){if(whole||isPaused())return;const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;const x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;if(x<0||y<0||x>W||y>H)return;const now=performance.now();
