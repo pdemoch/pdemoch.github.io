@@ -10,6 +10,8 @@ Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then((
  const W=suit.naturalWidth,H=suit.naturalHeight;canvas.width=W;canvas.height=H;
  const mask=document.createElement('canvas');mask.width=W;mask.height=H;const mx=mask.getContext('2d');
  const overlay=document.createElement('canvas');overlay.width=W;overlay.height=H;const ox=overlay.getContext('2d');
+ const under=document.createElement('canvas');under.width=W;under.height=H;const ux=under.getContext('2d');
+ if(portrait.naturalWidth!==W||portrait.naturalHeight!==H)throw Error('Unaligned asset dimensions');canvas.style.aspectRatio=W+'/'+H;
  const toggle=document.createElement('button');toggle.type='button';toggle.className='helmet-toggle';toggle.setAttribute('aria-pressed','false');
  const hint=document.createElement('small');hint.className='helmet-hint';hint.dataset.pt='Passe o cursor para revelar o retrato';hint.dataset.en='Move the cursor to reveal the portrait';
  shell.append(canvas);stage.replaceChildren(shell,toggle,hint);stage.classList.add('photographic-helmet');
@@ -25,8 +27,10 @@ Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then((
     const g=mx.createRadialGradient(s.x,s.y,0,s.x,s.y,r);g.addColorStop(0,'rgba(255,255,255,'+a+')');g.addColorStop(.48,'rgba(255,255,255,'+(a*.93)+')');g.addColorStop(1,'rgba(255,255,255,0)');mx.fillStyle=g;mx.fillRect(s.x-r,s.y-r,r*2,r*2);
    }
   }
-  ctx.clearRect(0,0,W,H);ctx.drawImage(portrait,0,0,W,H);
-  ox.globalCompositeOperation='source-over';ox.clearRect(0,0,W,H);ox.drawImage(suit,0,0,W,H);ox.globalCompositeOperation='destination-out';ox.drawImage(mask,0,0);ox.globalCompositeOperation='source-over';ctx.drawImage(overlay,0,0);
+  // Complementary alpha masks prevent clothing/hair leaking outside the intact suit.
+  ux.globalCompositeOperation='source-over';ux.clearRect(0,0,W,H);ux.drawImage(portrait,0,0,W,H);ux.globalCompositeOperation='destination-in';ux.drawImage(mask,0,0);ux.globalCompositeOperation='source-over';
+  ox.globalCompositeOperation='source-over';ox.clearRect(0,0,W,H);ox.drawImage(suit,0,0,W,H);ox.globalCompositeOperation='destination-out';ox.drawImage(mask,0,0);ox.globalCompositeOperation='source-over';
+  ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,W,H);ctx.drawImage(overlay,0,0);ctx.globalCompositeOperation='lighter';ctx.drawImage(under,0,0);ctx.globalCompositeOperation='source-over';
   if(spots.length&&!whole)queue();
  }
  function brush(e){if(whole||isPaused())return;const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;const x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;if(x<0||y<0||x>W||y>H)return;const now=performance.now();
