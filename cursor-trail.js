@@ -15,8 +15,8 @@ for(let y=0;y<112;y++)for(let x=0;x<256;x++){
  const u=Math.max(0,Math.min(1,dx/210));
  let a=.96*gauss(dx,6.8)*gauss(dy,5.3)+.21*gauss(dx,12)*gauss(dy,11);
  if(dx>=0&&dx<=210){
-  const fade=Math.pow(1-u,2.6)*Math.min(1,dx/5);
-  const width=3.2+u*13;
+  const fade=Math.pow(1-u,1.65)*Math.min(1,dx/5);
+  const width=3.2+u*16;
   a+=.52*fade*gauss(dy,width);
   // Subtle asymmetric wisps, each with its own width and fading envelope.
   for(let j=0;j<5;j++){
@@ -36,16 +36,16 @@ function schedule(){if(!raf)raf=requestAnimationFrame(draw)}
 function draw(now){
  raf=0;if(!allowed()||!head){reset();return}
  const dt=prevFrame?Math.min(.05,(now-prevFrame)/1000):.016;prevFrame=now;
- const idle=now-head.t,alpha=Math.pow(Math.max(0,1-idle/430),1.65);
+ const idle=now-head.t,alpha=Math.pow(Math.max(0,1-idle/620),1.65);
  ctx.clearRect(0,0,w,h);
  if(alpha<.005){reset();return}
  const delta=Math.atan2(Math.sin(targetAngle-angle),Math.cos(targetAngle-angle));
  angle+=delta*(1-Math.exp(-dt*22));
- const desired=targetLength*Math.max(.48,1-idle/500);
+ const desired=targetLength*Math.max(.48,1-idle/700);
  length+=(desired-length)*(1-Math.exp(-dt*18));
  ctx.save();ctx.translate(head.x,head.y);ctx.rotate(angle);
  ctx.globalAlpha=alpha*.9;
- const sx=Math.max(24,length)/210,sy=.34;
+ const sx=Math.max(24,length)/210,sy=.46;
  ctx.drawImage(sprite,-hx*sx,-hy*sy,256*sx,112*sy);
  ctx.restore();schedule();
 }
@@ -56,7 +56,7 @@ function move(e){
  const dx=x-last.x,dy=y-last.y,dist=Math.hypot(dx,dy);if(dist<1.5)return;
  const speed=dist*1000/Math.max(10,now-last.t);
  targetAngle=Math.atan2(dy,dx);
- targetLength=Math.min(105,Math.max(35,40+speed*.055));
+ targetLength=Math.min(225,Math.max(115,105+speed*.085));
  if(!head){angle=targetAngle;length=targetLength}
  head={x,y,t:now};last={x,y,t:now};schedule();
 }
