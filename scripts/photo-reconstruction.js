@@ -39,25 +39,27 @@ void main(){
  gl_FragColor=vec4(clamp(result,0.,1.),1.);
 }
 `;
-function masks(img){
+async function masks(img,aborted){
  const c=document.createElement('canvas'),scale=Math.min(1,1600/img.naturalWidth,1200/img.naturalHeight);
  c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
  const x=c.getContext('2d',{willReadFrequently:true}),w=c.width,h=c.height;
  x.drawImage(img,0,0,w,h);const d=x.getImageData(0,0,w,h),l=new Float32Array(w*h),stars=new Float32Array(w*h),coarse=new Float32Array(w*h);
  const clamp=v=>Math.max(0,Math.min(1,v));
+ let sliceStart=performance.now();
+ async function checkpoint(){if(aborted())throw Error('cancelled');if(performance.now()-sliceStart>=5){await new Promise(r=>setTimeout(r,0));sliceStart=performance.now();if(aborted())throw Error('cancelled')}}
  const at=(arr,a,b)=>arr[Math.max(0,Math.min(h-1,b))*w+Math.max(0,Math.min(w-1,a))];
- for(let i=0;i<l.length;i++){const k=i*4;l[i]=(.2126*d.data[k]+.7152*d.data[k+1]+.0722*d.data[k+2])/255}
- for(let y=0;y<h;y++)for(let j=0;j<w;j++){
+ for(let i=0;i<l.length;i++){if(i%16384===0)await checkpoint();const k=i*4;l[i]=(.2126*d.data[k]+.7152*d.data[k+1]+.0722*d.data[k+2])/255}
+ for(let y=0;y<h;y++){if(y%4===0)await checkpoint();for(let j=0;j<w;j++){
   const i=y*w+j,v=l[i];
   const b=(at(l,j-4,y)+at(l,j+4,y)+at(l,j,y-4)+at(l,j,y+4))*.25;
   stars[i]=clamp((v-b-.045)*8)*clamp((v-.42)*3.5);
- }
+ }}
  function canvas(){const n=document.createElement('canvas');n.width=w;n.height=h;return n}
  const mask=canvas(),flow=canvas(),matter=canvas(),gas=canvas();
  const mx=mask.getContext('2d'),fx=flow.getContext('2d'),tx=matter.getContext('2d'),gx=gas.getContext('2d');
  const m=mx.createImageData(w,h),f=fx.createImageData(w,h),p=tx.createImageData(w,h);
  // Remove point highlights from moving textures using a local background estimate.
- for(let y=0;y<h;y++)for(let j=0;j<w;j++){
+ for(let y=0;y<h;y++){if(y%4===0)await checkpoint();for(let j=0;j<w;j++){
   const i=y*w+j,k=i*4;
   let star=Math.max(stars[i],.85*Math.max(at(stars,j-2,y),at(stars,j+2,y),at(stars,j,y-2),at(stars,j,y+2),at(stars,j-2,y-2),at(stars,j+2,y+2),at(stars,j-2,y+2),at(stars,j+2,y-2)));
   const left=4*(y*w+Math.max(0,j-7)),right=4*(y*w+Math.min(w-1,j+7)),up=4*(Math.max(0,y-7)*w+j),down=4*(Math.min(h-1,y+7)*w+j);
@@ -67,20 +69,20 @@ function masks(img){
   const colored=clamp(sat*2.8)*clamp(l[i]*4);
   m.data[k+1]=255*colored;m.data[k+2]=255*colored*.9;m.data[k+3]=255;
   coarse[i]=(.2126*p.data[k]+.7152*p.data[k+1]+.0722*p.data[k+2])/255;
- }
+ }}
  tx.putImageData(p,0,0);mx.putImageData(m,0,0);
  // Low-frequency matter layer, without global blur of the final photograph.
  const small=document.createElement('canvas');small.width=Math.max(1,Math.round(w/12));small.height=Math.max(1,Math.round(h/12));small.getContext('2d').drawImage(matter,0,0,small.width,small.height);gx.imageSmoothingEnabled=true;gx.imageSmoothingQuality='high';gx.drawImage(small,0,0,w,h);
  const smooth=gx.getImageData(0,0,w,h).data;
- for(let i=0;i<coarse.length;i++)coarse[i]=(.2126*smooth[i*4]+.7152*smooth[i*4+1]+.0722*smooth[i*4+2])/255;
+ for(let i=0;i<coarse.length;i++){if(i%16384===0)await checkpoint();coarse[i]=(.2126*smooth[i*4]+.7152*smooth[i*4+1]+.0722*smooth[i*4+2])/255}
  // Tangent to broad luminance contours, blended with a continuous drift.
- for(let y=0;y<h;y++)for(let j=0;j<w;j++){
+ for(let y=0;y<h;y++){if(y%4===0)await checkpoint();for(let j=0;j<w;j++){
   const k=(y*w+j)*4,dx=at(coarse,j+12,y)-at(coarse,j-12,y),dy=at(coarse,j,y+12)-at(coarse,j,y-12);
   const len=Math.sqrt(dx*dx+dy*dy+.018);
   f.data[k]=127.5*(1+Math.max(-1,Math.min(1,-dy/len+.22)));
   f.data[k+1]=127.5*(1+Math.max(-1,Math.min(1,dx/len+.12)));
   f.data[k+2]=0;f.data[k+3]=255;
- }
+ }}
  fx.putImageData(f,0,0);return {mask,flow,matter,gas};
 }
 
@@ -92,23 +94,26 @@ const relevant=id=>app.active===id||app.leaving===id;
 function dispose(id){const s=scenes.get(id);if(!s)return;scenes.delete(id);s.c.remove();for(const t of s.textures)s.gl.deleteTexture(t);s.gl.deleteBuffer(s.buffer);s.gl.deleteProgram(s.program);s.gl.getExtension('WEBGL_lose_context')?.loseContext()}
 function image(url){return new Promise((resolve,reject)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Image access/CORS'));i.src=url})}
 function prepare(id){
- if(app.paused||scenes.has(id)||loading.has(id)||failed.has(id))return;
+ if(app.paused||app.travelling||scenes.has(id)||loading.has(id)||failed.has(id))return;
  const host=document.querySelector('#'+id+' .scene-background');if(!host)return;
  const job={cancelled:false};loading.set(id,job);status(host,'loading image');
  const url=host.dataset.photo;
  image(url).then(img=>{
-  if(job.cancelled||app.paused||app.active!==id)return;
+  if(job.cancelled||app.paused||app.travelling||app.active!==id)return;
   const idle=window.requestIdleCallback||((fn)=>setTimeout(fn,45));
-  idle(()=>{
-   if(job.cancelled||app.paused||app.active!==id){if(loading.get(id)===job)loading.delete(id);return}
+  idle(async()=>{
+   if(job.cancelled||app.paused||app.travelling||app.active!==id){if(loading.get(id)===job)loading.delete(id);return}
    let c,gl;const textures=[];
    try{
+    const aborted=()=>job.cancelled||app.paused||app.travelling||app.active!==id;
+    const layers=await masks(img,aborted);
+    if(aborted())return;
+    // CPU preparation has yielded between slices; allocate GPU only after landing.
     c=document.createElement('canvas');c.className='photo-reconstruction';c.setAttribute('aria-hidden','true');
     gl=c.getContext('webgl',{alpha:false,antialias:false,powerPreference:'high-performance'});if(!gl)throw Error('WebGL unavailable');
     const maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE),small=matchMedia('(pointer:coarse)').matches;
     const maxSize=Math.min(maxTexture,small?1920:3840),scale=Math.min(1,maxSize/Math.max(img.naturalWidth,img.naturalHeight));
     let source=img;if(scale<1){source=document.createElement('canvas');source.width=Math.round(img.naturalWidth*scale);source.height=Math.round(img.naturalHeight*scale);source.getContext('2d').drawImage(img,0,0,source.width,source.height)}
-    const layers=masks(img);
     function compile(type,src){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
     const program=gl.createProgram(),vs=compile(gl.VERTEX_SHADER,vertex),fs=compile(gl.FRAGMENT_SHADER,fragment);
     gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
@@ -123,14 +128,14 @@ function prepare(id){
     const s={id,host,c,gl,u,pos,ratio:img.naturalWidth/img.naturalHeight,textures,buffer,program,maxRender:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),small,first:true};
     host.append(c);scenes.set(id,s);c.addEventListener('webglcontextlost',()=>{if(scenes.get(id)===s){dispose(id);failed.add(id);status(host,'static fallback: context lost')}});
     status(host,'ready');queue();
-   }catch(e){c?.remove();gl?.getExtension('WEBGL_lose_context')?.loseContext();failed.add(id);status(host,'static fallback: '+e.message)}
+   }catch(e){c?.remove();gl?.getExtension('WEBGL_lose_context')?.loseContext();if(!job.cancelled&&!app.travelling&&!app.paused&&app.active===id){failed.add(id);status(host,'static fallback: '+e.message)}}
    finally{if(loading.get(id)===job)loading.delete(id)}
   },{timeout:1000})
- }).catch(e=>{failed.add(id);status(host,'static fallback: '+e.message);if(loading.get(id)===job)loading.delete(id)})
- .finally(()=>{if((job.cancelled||app.paused||app.active!==id)&&loading.get(id)===job)loading.delete(id)});
+ }).catch(e=>{if(!job.cancelled&&loading.get(id)===job){failed.add(id);status(host,'static fallback: '+e.message);loading.delete(id)}})
+ .finally(()=>{if((job.cancelled||app.paused||app.travelling||app.active!==id)&&loading.get(id)===job)loading.delete(id)});
 }
-function queue(){if(!raf&&!app.paused&&scenes.has(app.active))raf=requestAnimationFrame(frame)}
-function frame(now){raf=0;if(app.paused)return;const s=scenes.get(app.active);if(!s)return;
+function queue(){if(!raf&&!app.paused&&!app.travelling&&scenes.has(app.active))raf=requestAnimationFrame(frame)}
+function frame(now){raf=0;if(app.paused||app.travelling)return;const s=scenes.get(app.active);if(!s)return;
  if(now-last<40){queue();return}
  clock+=Math.min(.1,last?(now-last)/1000:0);last=now;
  const {host,c,gl,u}=s,w=host.clientWidth,h=host.clientHeight;if(!w||!h){queue();return}
@@ -143,7 +148,9 @@ function frame(now){raf=0;if(app.paused)return;const s=scenes.get(app.active);if
  c.classList.add('ready');queue();
 }
 function sync(){if(raf)cancelAnimationFrame(raf);raf=0;last=0;
- for(const [id,j] of loading)if(app.paused||app.active!==id){j.cancelled=true;loading.delete(id)}
+ for(const [id,j] of loading)if(app.paused||app.travelling||app.active!==id){j.cancelled=true;loading.delete(id)}
+ // Freeze the outgoing frame; do not tear down GPU resources mid-flight.
+ if(app.travelling)return;
  for(const id of [...scenes.keys()])if(!relevant(id))dispose(id);
  if(app.paused){for(const s of scenes.values())s.c.classList.remove('ready');return}
  prepare(app.active);queue()

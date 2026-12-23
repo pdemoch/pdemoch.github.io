@@ -31,24 +31,12 @@ function fit(){fitFrame=0;const p=panels[active],copy=p.querySelector('.chapter-
 function fitSoon(){if(!fitFrame)fitFrame=requestAnimationFrame(fit)}
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,Math.max(0,ms)));
 const bounded=(promise,ms)=>Promise.race([promise,delay(ms)]);
-function prepared(id){
- const p=panels.find(panel=>panel.id===id),state=p.querySelector('.scene-background')?.dataset.motion||'';
- const photo=paused()||state==='animation active'||state.startsWith('static fallback');
- const portrait=id!=='about'||p.querySelector('.helmet-stage')?.classList.contains('photographic-helmet');
- return photo&&portrait
-}
-async function waitPreparation(id,deadline,minimum){
- while(!paused()&&performance.now()<deadline){
-  if(performance.now()>=minimum&&prepared(id))break;
-  await delay(45)
- }
-}
 function switchPanel(i,update,animated){
  const old=panels[active],next=panels[i],focused=old.contains(document.activeElement);
  clearTimeout(transitionTimer);panels.forEach(p=>p.classList.remove('is-leaving'));
  leaving=animated?old:null;if(leaving)old.classList.add('is-leaving');
  setPanel(next,true);setPanel(old,false);active=i;
- progress();fit();emit();preloadNext();
+ progress();fit();emit();if(!travelling)preloadNext();
  if(focused){next.tabIndex=-1;next.focus({preventScroll:true})}
  if(update)history.replaceState(null,'','#'+next.id);
  if(leaving)transitionTimer=setTimeout(()=>{old.classList.remove('is-leaving');leaving=null;emit()},850)
@@ -66,10 +54,10 @@ async function go(i,update=true){
   }
   if(flight){
    travelling=true;root.classList.add('passage-active');emit();
-   await Promise.all([delay(300),bounded(resources,1800)]);
+   // Decode static images during flight, never wait for synchronous GPU initialization.
+   await Promise.all([delay(700),bounded(resources,1100)]);
    switchPanel(i,update,false);
-   const minimum=start+1100,deadline=Math.max(minimum,performance.now()+1000);
-   await waitPreparation(target,deadline,minimum);
+   if(!paused())await delay(start+1100-performance.now());
    root.classList.add('passage-arriving');flight.arrive();
    if(!paused())await delay(400);
   }else{
@@ -79,7 +67,7 @@ async function go(i,update=true){
   }
  }catch(e){console.warn('Navigation fallback:',e);if(active!==i)switchPanel(i,update,false)}
  finally{
-  flight?.dispose();root.classList.remove('passage-active','passage-arriving');travelling=false;pending=false;emit();
+  flight?.dispose();root.classList.remove('passage-active','passage-arriving');travelling=false;pending=false;emit();preloadNext();
   if(queuedHash!==null){const next=queuedHash;queuedHash=null;if(next!==active)go(next,false)}
  }
 }
