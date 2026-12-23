@@ -55,9 +55,9 @@ function masks(img){
  // Remove point highlights from moving textures using a local background estimate.
  for(let y=0;y<h;y++)for(let j=0;j<w;j++){
   const i=y*w+j,k=i*4;
-  let star=stars[i];for(const [dx,dy] of [[-2,0],[2,0],[0,-2],[0,2],[-2,-2],[2,2],[-2,2],[2,-2]])star=Math.max(star,at(stars,j+dx,y+dy)*.85);
-  const ids=[[j-7,y],[j+7,y],[j,y-7],[j,y+7]].map(([a,b])=>4*(Math.max(0,Math.min(h-1,b))*w+Math.max(0,Math.min(w-1,a))));
-  for(let z=0;z<3;z++){const bg=ids.reduce((v,n)=>v+d.data[n+z],0)*.25;p.data[k+z]=d.data[k+z]*(1-star)+bg*star}
+  let star=Math.max(stars[i],.85*Math.max(at(stars,j-2,y),at(stars,j+2,y),at(stars,j,y-2),at(stars,j,y+2),at(stars,j-2,y-2),at(stars,j+2,y+2),at(stars,j-2,y+2),at(stars,j+2,y-2)));
+  const left=4*(y*w+Math.max(0,j-7)),right=4*(y*w+Math.min(w-1,j+7)),up=4*(Math.max(0,y-7)*w+j),down=4*(Math.min(h-1,y+7)*w+j);
+  for(let z=0;z<3;z++){const bg=(d.data[left+z]+d.data[right+z]+d.data[up+z]+d.data[down+z])*.25;p.data[k+z]=d.data[k+z]*(1-star)+bg*star}
   p.data[k+3]=255;m.data[k]=255*star;
   const sat=(Math.max(d.data[k],d.data[k+1],d.data[k+2])-Math.min(d.data[k],d.data[k+1],d.data[k+2]))/255;
   const colored=clamp(sat*2.8)*clamp(l[i]*4);
