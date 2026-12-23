@@ -1,9 +1,9 @@
 (()=>{
 'use strict';
 const stage=document.querySelector('.helmet-stage');if(!stage)return;
-const reduced=matchMedia('(prefers-reduced-motion: reduce)'),motion=document.getElementById('journey-motion');
+const app=window.Portfolio;if(!app)return;let started=false;
 const load=src=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=src});
-Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then(([portrait,suit])=>{
+function init(){if(started||app.active!=='about')return;started=true;Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then(([portrait,suit])=>{
  const shell=document.createElement('div');shell.className='portrait-reveal';
  const canvas=document.createElement('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Retrato de Philipe com traje de astronauta interativo');
  const ctx=canvas.getContext('2d');if(!ctx)return;
@@ -19,6 +19,8 @@ Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then((
  }
  bx.putImageData(bd,0,0);
  const edge=document.createElement('canvas');edge.width=M;edge.height=N;const ex=edge.getContext('2d'),ed=ex.createImageData(M,N);
+ const veins=new Float32Array(M*N),noise=new Float32Array(M*N),bandLUT=Float32Array.from({length:256},(_,i)=>Math.exp(-Math.pow((i/255-.48)/.115,2)));
+ for(let y=0;y<N;y++)for(let x=0;x<M;x++){const j=y*M+x,h=Math.sin(x*127.1+y*311.7)*43758.5453;noise[j]=h-Math.floor(h);veins[j]=.22+.78*Math.pow(.5+.5*Math.sin(x*.73+y*.49+Math.sin(y*.2)*3),7)}
  const glows=document.createElement('canvas');glows.width=W;glows.height=H;const gx=glows.getContext('2d');
  const overlay=document.createElement('canvas');overlay.width=W;overlay.height=H;const ox=overlay.getContext('2d');
  const under=document.createElement('canvas');under.width=W;under.height=H;const ux=under.getContext('2d');
@@ -26,12 +28,12 @@ Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then((
  const toggle=document.createElement('button');toggle.type='button';toggle.className='helmet-toggle';toggle.setAttribute('aria-pressed','false');
  const hint=document.createElement('small');hint.className='helmet-hint';hint.dataset.pt='Passe o cursor para revelar o retrato';hint.dataset.en='Move the cursor to reveal the portrait';
  shell.append(canvas);stage.replaceChildren(shell,toggle,hint);stage.classList.add('photographic-helmet');
- let spots=[],last=null,raf=0,whole=false,hover=false;
- const isPaused=()=>reduced.matches||motion?.getAttribute('aria-pressed')==='true';
+ let spots=[],last=null,raf=0,whole=false,lastDraw=0;
+ const isPaused=()=>app.paused;
  const text=()=>{toggle.dataset.pt=whole?'Restaurar traje':'Revelar retrato';toggle.dataset.en=whole?'Restore suit':'Reveal portrait';const en=document.documentElement.lang==='en';toggle.textContent=en?toggle.dataset.en:toggle.dataset.pt;hint.textContent=en?hint.dataset.en:hint.dataset.pt;toggle.setAttribute('aria-pressed',String(whole))};
- const queue=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+ const queue=()=>{if(!raf&&app.active==='about')raf=requestAnimationFrame(draw)};
  function draw(now){
-  raf=0;mx.clearRect(0,0,M,N);mx.globalAlpha=1;
+  raf=0;if(app.active!=='about')return;if(spots.length&&now-lastDraw<30){queue();return}lastDraw=now;mx.clearRect(0,0,M,N);mx.globalAlpha=1;
   if(whole){mx.fillStyle='#fff';mx.fillRect(0,0,M,N)}else{
    spots=spots.filter(s=>now-s.t<2300);
    for(const s of spots){const age=(now-s.t)/2300;const a=Math.min(1,(now-s.t)/100)*Math.pow(1-age,.75);const r=W*.125*(1+age*.35);
@@ -47,9 +49,8 @@ Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then((
    mx.globalAlpha=1;const md=mx.getImageData(0,0,M,N).data;
    for(let y=0;y<N;y++)for(let x=0;x<M;x++){
     const i=(y*M+x)*4,a=md[i+3]/255;
-    const band=Math.exp(-Math.pow((a-.48)/.115,2));
-    const hash=Math.sin(x*127.1+y*311.7)*43758.5453;const n=hash-Math.floor(hash);
-    const vein=.22+.78*Math.pow(.5+.5*Math.sin(x*.73+y*.49+Math.sin(y*.2)*3),7);
+    const band=bandLUT[md[i+3]],n=noise[i/4],vein=veins[i/4];
+    if(band<.004){ed.data[i+3]=0;continue}
     const spark=n>.976?(.5+.5*Math.sin(now*.005+n*104))*.95:0;
     ed.data[i]=spark>.5?245:85;ed.data[i+1]=spark>.5?220:175;ed.data[i+2]=255;ed.data[i+3]=Math.round(255*clamp(band*(vein*.46+spark)));
    }
@@ -67,7 +68,8 @@ Promise.all([load('assets/portrait.webp'),load('assets/astronaut.webp')]).then((
  canvas.addEventListener('pointermove',brush,{passive:true});canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){canvas.setPointerCapture(e.pointerId);brush(e)}});
  canvas.addEventListener('pointerleave',()=>{last=null});canvas.addEventListener('pointerup',()=>{last=null});canvas.addEventListener('pointercancel',()=>{last=null});
  toggle.addEventListener('click',()=>{whole=!whole;spots=[];text();queue()});
- if(motion)new MutationObserver(()=>{if(isPaused()){spots=[];last=null;queue()}}).observe(motion,{attributes:true,attributeFilter:['aria-pressed']});
+ app.subscribe(()=>{if(app.active!=='about'||isPaused()){spots=[];last=null;if(raf)cancelAnimationFrame(raf);raf=0;}if(app.active==='about'){text();queue()}});
  text();queue();
-}).catch(()=>console.info('Portrait assets not yet available; retaining vector helmet.'));
+}).catch(e=>{console.info('Static astronaut fallback:',e.message);started=false});}
+app.subscribe(init);init();
 })();

@@ -1,0 +1,15 @@
+/* One photographic layer and one independent cursor canvas. */
+.photo-reconstruction{z-index:1;opacity:0;pointer-events:none;transition:opacity .45s ease}
+.photo-reconstruction.ready{opacity:1}
+.cursor-trail-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:var(--cursor-z);mix-blend-mode:screen}
+@keyframes editorial-arrival{from{opacity:0;translate:0 12px;filter:blur(3px)}to{opacity:1;translate:0 0;filter:blur(0)}}
+.chapter-mode .is-active .chapter-copy>*{animation:editorial-arrival .78s cubic-bezier(.2,.75,.2,1) both;animation-delay:calc(110ms + var(--order,0)*80ms)}
+.chapter-copy>:nth-child(2){--order:1}.chapter-copy>:nth-child(3){--order:2}.chapter-copy>:nth-child(4){--order:3}.chapter-copy>:nth-child(5){--order:4}.chapter-copy>:nth-child(6){--order:5}.chapter-copy>:nth-child(7){--order:6}.chapter-copy>:nth-child(8){--order:7}
+h1,h2{transition:text-shadow .45s ease}
+h1:hover,h2:hover{text-shadow:0 0 42px var(--text-glow),0 0 12px var(--text-glow)}
+.project-link,.about footer a{transition:color .2s,border-color .2s}
+.project-link:hover,.about footer a:hover{color:#fff;border-color:#fff}
+html.motion-paused .photo-reconstruction,html.motion-paused .cursor-trail-canvas{display:none}
+html.motion-paused .chapter-copy>*,html.motion-paused .chapter-mode .chapter{animation:none!important}
+@media(prefers-reduced-motion:reduce){.photo-reconstruction,.cursor-trail-canvas{display:none!important}.chapter-mode .is-active .chapter-copy>*{animation:none!important}}
+@media(hover:none){.cursor-trail-canvas{display:none!important}}

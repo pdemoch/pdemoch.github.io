@@ -1,7 +1,7 @@
 (()=>{
 'use strict';
-const fine=matchMedia('(hover:hover) and (pointer:fine)'),reduced=matchMedia('(prefers-reduced-motion:reduce)');
-const toggle=document.getElementById('journey-motion'),canvas=document.createElement('canvas');
+const fine=matchMedia('(hover:hover) and (pointer:fine)'),app=window.Portfolio;if(!app)return;
+const canvas=document.createElement('canvas');
 canvas.className='cursor-trail-canvas';canvas.setAttribute('aria-hidden','true');
 const ctx=canvas.getContext('2d');if(!ctx)return;document.body.append(canvas);
 const glow=document.createElement('canvas');glow.width=glow.height=96;const gc=glow.getContext('2d');
@@ -10,7 +10,7 @@ g.addColorStop(0,'rgba(245,251,255,.9)');g.addColorStop(.16,'rgba(207,235,255,.5
 gc.fillStyle=g;gc.fillRect(0,0,96,96);
 let w=0,h=0,raf=0,points=[],last=null,chain=0,head=null;
 const lifetime=760,limit=230;
-const allowed=()=>fine.matches&&!reduced.matches&&!document.hidden&&toggle?.getAttribute('aria-pressed')!=='true';
+const allowed=()=>fine.matches&&!app.paused;
 function reset(){if(raf)cancelAnimationFrame(raf);raf=0;points=[];last=head=null;ctx.clearRect(0,0,w,h)}
 function resize(){const d=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);reset()}
 function queue(){if(!raf)raf=requestAnimationFrame(draw)}
@@ -47,6 +47,5 @@ function move(e){
  if(points.length>160)points.splice(0,points.length-160);queue();
 }
 window.addEventListener('pointermove',move,{passive:true});document.addEventListener('pointerout',e=>{if(!e.relatedTarget)last=null},{passive:true});window.addEventListener('blur',reset);window.addEventListener('resize',resize,{passive:true});document.addEventListener('visibilitychange',reset);
-for(const q of [fine,reduced])q.addEventListener?.('change',reset);
-if(toggle)new MutationObserver(()=>{if(!allowed())reset()}).observe(toggle,{attributes:true,attributeFilter:['aria-pressed']});resize();
+fine.addEventListener?.('change',reset);app.subscribe(()=>{if(!allowed())reset()});resize();
 })();
