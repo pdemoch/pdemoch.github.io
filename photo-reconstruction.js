@@ -1,19 +1,83 @@
 (()=>{const mq=matchMedia('(prefers-reduced-motion: reduce)');if(mq.matches)return;const scenes=[];const button=document.getElementById('journey-motion');const vertex='attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}';const fragment=`
 precision highp float;
-varying vec2 uv;uniform sampler2D photo,mask;uniform vec2 crop,center,texel;uniform float t;
-float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
-void main(){vec2 q=(vec2(uv.x,1.-uv.y)-.5)*crop+center;vec3 base=texture2D(photo,q).rgb;vec3 m=texture2D(mask,q).rgb;
-float stars=m.r,gas=m.g,structure=m.b;
-vec2 dir=normalize(vec2(.8+.2*sin(q.y*13.),.35+.2*cos(q.x*11.)));
-float p=fract(t*.095),p2=fract(p+.5),w=abs(2.*p-1.);
-vec2 delta=dir*.009;
-vec2 a=clamp(q-delta*(p-.5),0.,1.),b=clamp(q-delta*(p2-.5),0.,1.);
-float flow=mix(texture2D(mask,a).g,texture2D(mask,b).g,smoothstep(0.,1.,w));
-float light=.13*(flow-gas)+gas*.035*sin(q.x*21.+q.y*17.-t*.7);
-float pulse=.5+.5*sin(t*.65+sin(q.x*137.+q.y*219.)*6.28);
-vec3 result=base*(1.+light*(1.-structure)*(1.-stars))+stars*(.025+.17*pulse)*vec3(.9,.94,1.);
-gl_FragColor=vec4(clamp(result,0.,1.),1.);
-}`;
-function masks(img){const c=document.createElement('canvas');const scale=Math.min(1,1600/img.naturalWidth);c.width=Math.round(img.naturalWidth*scale);c.height=Math.round(img.naturalHeight*scale);const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,c.width,c.height);const w=c.width,h=c.height,d=x.getImageData(0,0,w,h),out=x.createImageData(w,h),l=new Float32Array(w*h);for(let i=0;i<l.length;i++)l[i]=(.2126*d.data[i*4]+.7152*d.data[i*4+1]+.0722*d.data[i*4+2])/255;const at=(a,b)=>l[Math.max(0,Math.min(h-1,b))*w+Math.max(0,Math.min(w-1,a))];const clamp=v=>Math.max(0,Math.min(1,v));for(let y=0;y<h;y++)for(let j=0;j<w;j++){const i=y*w+j,k=i*4,v=l[i],bg=(at(j-3,y)+at(j+3,y)+at(j,y-3)+at(j,y+3))*.25;const contrast=Math.abs(v-bg);const sat=(Math.max(d.data[k],d.data[k+1],d.data[k+2])-Math.min(d.data[k],d.data[k+1],d.data[k+2]))/255;const star=clamp((v-bg-.035)*7)*clamp((v-.35)*3);out.data[k]=255*star;out.data[k+1]=255*clamp(sat*2.1)*clamp(v*3)*(1-star);out.data[k+2]=255*clamp(contrast*6);out.data[k+3]=255}x.putImageData(out,0,0);return c}
-function setup(host,url,pos){const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{let c;try{const mask=masks(img);c=document.createElement('canvas');c.className='photo-reconstruction';c.setAttribute('aria-hidden','true');const gl=c.getContext('webgl',{alpha:false,antialias:false});if(!gl)return;function compile(type,src){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}const p=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const a=gl.getAttribLocation(p,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);function texture(source,unit,name){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);gl.uniform1i(gl.getUniformLocation(p,name),unit)}texture(img,0,'photo');texture(mask,1,'mask');if(gl.getError()!==gl.NO_ERROR)throw Error('texture');const u=Object.fromEntries(['crop','center','t'].map(k=>[k,gl.getUniformLocation(p,k)]));host.append(c);const s={host,c,gl,u,ratio:img.naturalWidth/img.naturalHeight,pos,visible:true,failed:false};scenes.push(s);c.addEventListener('webglcontextlost',()=>{s.failed=true;c.classList.remove('ready')});if('IntersectionObserver'in window)new IntersectionObserver(e=>s.visible=e[0].isIntersecting).observe(host)}catch(e){c?.remove();console.warn('Photographic fallback',e)}};img.src=url}
-setup(document.querySelector('.hero'),'https://cdn.esawebb.org/archives/images/screen/weic2205a.jpg',.65);document.querySelectorAll('.project-photo img').forEach(i=>setup(i.parentElement,i.src,i.closest('.forja')?.3:.7));let last=0,t=0;function frame(now){requestAnimationFrame(frame);if(document.hidden||now-last<40)return;const dt=Math.min(.1,(now-last)/1000);last=now;const paused=mq.matches||button?.getAttribute('aria-pressed')==='true';if(!paused)t+=dt;for(const s of scenes){if(!s.visible||s.failed)continue;const {host,c,gl,u}=s;if(paused){c.classList.remove('ready');continue}const w=host.clientWidth,h=host.clientHeight;if(!w||!h)continue;const scale=Math.min(devicePixelRatio||1,2560/w,1440/h);const cw=Math.round(w*scale),ch=Math.round(h*scale);if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch;gl.viewport(0,0,cw,ch)}const x=Math.min(1,w/h/s.ratio),y=Math.min(1,s.ratio/(w/h));gl.uniform2f(u.crop,x,y);gl.uniform2f(u.center,x*.5+(1-x)*s.pos,.5);gl.uniform1f(u.t,t);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(gl.getError()===gl.NO_ERROR)c.classList.add('ready');else c.classList.remove('ready')}}requestAnimationFrame(frame)})();
+varying vec2 uv;
+uniform sampler2D photo,mask,flowMap,matter,gasLayer;
+uniform vec2 crop,center,texel;
+uniform float t,strength;
+vec2 safeUV(vec2 p){return clamp(p,texel,1.-texel);}
+vec3 detail(vec2 p){p=safeUV(p);return texture2D(matter,p).rgb-texture2D(gasLayer,p).rgb;}
+// Two staggered cycles: each sample has zero weight when its position resets.
+vec3 advect(vec2 q,vec2 v,float phase,bool fine){
+ float a=fract(phase),b=fract(phase+.5);
+ float w=sin(a*3.14159265);w*=w;
+ vec2 x=safeUV(q-v*(a-.5)),y=safeUV(q-v*(b-.5));
+ if(fine)return mix(detail(y),detail(x),w);
+ return mix(texture2D(gasLayer,y).rgb,texture2D(gasLayer,x).rgb,w);
+}
+void main(){
+ vec2 q=(vec2(uv.x,1.-uv.y)-.5)*crop+center;
+ vec3 base=texture2D(photo,q).rgb;
+ vec3 m=texture2D(mask,q).rgb;
+ vec3 f=texture2D(flowMap,q).rgb;
+ vec2 tangent=(f.rg*2.-1.);
+ vec2 drift=vec2(.23,.12)*vec2(texel.x/texel.y,1.);
+ vec2 v=tangent*.8+drift;
+ float edge=smoothstep(0.,.025,min(min(q.x,1.-q.x),min(q.y,1.-q.y)));
+ float protect=1.-m.r;
+ vec2 gasV=v*vec2(texel.x/texel.y,1.)*.026*strength*edge;
+ vec2 dustV=v*vec2(texel.x/texel.y,1.)*.019*strength*edge;
+ vec3 gas=advect(q,gasV,t*.045,false)-texture2D(gasLayer,q).rgb;
+ vec3 dust=advect(q,dustV,t*.092,true)-detail(q);
+ // Move only image-derived matter; the original star field stays registered.
+ vec3 result=base+protect*(gas*m.b*.86+dust*m.g*.9);
+ float flicker=sin(t*.38+sin(q.x*183.+q.y*231.)*5.);
+ result+=base*m.r*.025*flicker;
+ gl_FragColor=vec4(clamp(result,0.,1.),1.);
+}
+`;
+function masks(img){
+ const c=document.createElement('canvas'),scale=Math.min(1,1600/img.naturalWidth,1200/img.naturalHeight);
+ c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+ const x=c.getContext('2d',{willReadFrequently:true}),w=c.width,h=c.height;
+ x.drawImage(img,0,0,w,h);const d=x.getImageData(0,0,w,h),l=new Float32Array(w*h),stars=new Float32Array(w*h),coarse=new Float32Array(w*h);
+ const clamp=v=>Math.max(0,Math.min(1,v));
+ const at=(arr,a,b)=>arr[Math.max(0,Math.min(h-1,b))*w+Math.max(0,Math.min(w-1,a))];
+ for(let i=0;i<l.length;i++){const k=i*4;l[i]=(.2126*d.data[k]+.7152*d.data[k+1]+.0722*d.data[k+2])/255}
+ for(let y=0;y<h;y++)for(let j=0;j<w;j++){
+  const i=y*w+j,v=l[i];
+  const b=(at(l,j-4,y)+at(l,j+4,y)+at(l,j,y-4)+at(l,j,y+4))*.25;
+  stars[i]=clamp((v-b-.045)*8)*clamp((v-.42)*3.5);
+ }
+ function canvas(){const n=document.createElement('canvas');n.width=w;n.height=h;return n}
+ const mask=canvas(),flow=canvas(),matter=canvas(),gas=canvas();
+ const mx=mask.getContext('2d'),fx=flow.getContext('2d'),tx=matter.getContext('2d'),gx=gas.getContext('2d');
+ const m=mx.createImageData(w,h),f=fx.createImageData(w,h),p=tx.createImageData(w,h);
+ // Remove point highlights from moving textures using a local background estimate.
+ for(let y=0;y<h;y++)for(let j=0;j<w;j++){
+  const i=y*w+j,k=i*4;
+  let star=stars[i];for(const [dx,dy] of [[-2,0],[2,0],[0,-2],[0,2],[-2,-2],[2,2],[-2,2],[2,-2]])star=Math.max(star,at(stars,j+dx,y+dy)*.85);
+  const ids=[[j-7,y],[j+7,y],[j,y-7],[j,y+7]].map(([a,b])=>4*(Math.max(0,Math.min(h-1,b))*w+Math.max(0,Math.min(w-1,a))));
+  for(let z=0;z<3;z++){const bg=ids.reduce((v,n)=>v+d.data[n+z],0)*.25;p.data[k+z]=d.data[k+z]*(1-star)+bg*star}
+  p.data[k+3]=255;m.data[k]=255*star;
+  const sat=(Math.max(d.data[k],d.data[k+1],d.data[k+2])-Math.min(d.data[k],d.data[k+1],d.data[k+2]))/255;
+  const colored=clamp(sat*2.8)*clamp(l[i]*4);
+  m.data[k+1]=255*colored;m.data[k+2]=255*colored*.9;m.data[k+3]=255;
+  coarse[i]=(.2126*p.data[k]+.7152*p.data[k+1]+.0722*p.data[k+2])/255;
+ }
+ tx.putImageData(p,0,0);mx.putImageData(m,0,0);
+ // Low-frequency matter layer, without global blur of the final photograph.
+ const small=document.createElement('canvas');small.width=Math.max(1,Math.round(w/12));small.height=Math.max(1,Math.round(h/12));small.getContext('2d').drawImage(matter,0,0,small.width,small.height);gx.imageSmoothingEnabled=true;gx.imageSmoothingQuality='high';gx.drawImage(small,0,0,w,h);
+ const smooth=gx.getImageData(0,0,w,h).data;
+ for(let i=0;i<coarse.length;i++)coarse[i]=(.2126*smooth[i*4]+.7152*smooth[i*4+1]+.0722*smooth[i*4+2])/255;
+ // Tangent to broad luminance contours, blended with a continuous drift.
+ for(let y=0;y<h;y++)for(let j=0;j<w;j++){
+  const k=(y*w+j)*4,dx=at(coarse,j+12,y)-at(coarse,j-12,y),dy=at(coarse,j,y+12)-at(coarse,j,y-12);
+  const len=Math.sqrt(dx*dx+dy*dy+.018);
+  f.data[k]=127.5*(1+Math.max(-1,Math.min(1,-dy/len+.22)));
+  f.data[k+1]=127.5*(1+Math.max(-1,Math.min(1,dx/len+.12)));
+  f.data[k+2]=0;f.data[k+3]=255;
+ }
+ fx.putImageData(f,0,0);return {mask,flow,matter,gas};
+}
+function setup(host,url,pos,strength){if(!host)return;const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{let c;try{const layers=masks(img);c=document.createElement('canvas');c.className='photo-reconstruction';c.setAttribute('aria-hidden','true');const gl=c.getContext('webgl',{alpha:false,antialias:false});if(!gl)return;function compile(type,src){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}const p=gl.createProgram();gl.attachShader(p,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(p,compile(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const a=gl.getAttribLocation(p,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);function texture(source,unit,name){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);gl.uniform1i(gl.getUniformLocation(p,name),unit)}texture(img,0,'photo');texture(layers.mask,1,'mask');texture(layers.flow,2,'flowMap');texture(layers.matter,3,'matter');texture(layers.gas,4,'gasLayer');if(gl.getError()!==gl.NO_ERROR)throw Error('texture');const u=Object.fromEntries(['crop','center','t','texel','strength'].map(k=>[k,gl.getUniformLocation(p,k)]));gl.uniform2f(u.texel,1/layers.mask.width,1/layers.mask.height);gl.uniform1f(u.strength,strength);host.append(c);const s={host,c,gl,u,ratio:img.naturalWidth/img.naturalHeight,pos,visible:true,failed:false};scenes.push(s);c.addEventListener('webglcontextlost',()=>{s.failed=true;c.classList.remove('ready')});if('IntersectionObserver'in window)new IntersectionObserver(e=>s.visible=e[0].isIntersecting).observe(host)}catch(e){c?.remove();console.warn('Photographic fallback',e)}};img.src=url}
+setup(document.querySelector('.hero'),'https://cdn.esawebb.org/archives/images/screen/weic2205a.jpg',.65,.85);document.querySelectorAll('.project-photo img').forEach(i=>setup(i.parentElement,i.src,i.closest('.forja') ? .3 : .7,i.closest('.forja') ? 1.0 : 1.25));let last=0,t=0;function frame(now){requestAnimationFrame(frame);if(document.hidden||now-last<40)return;const dt=Math.min(.1,(now-last)/1000);last=now;const paused=mq.matches||button?.getAttribute('aria-pressed')==='true';if(!paused)t+=dt;for(const s of scenes){if(!s.visible||s.failed)continue;const {host,c,gl,u}=s;if(paused){c.classList.remove('ready');continue}const w=host.clientWidth,h=host.clientHeight;if(!w||!h)continue;const scale=Math.min(devicePixelRatio||1,2560/w,1440/h);const cw=Math.round(w*scale),ch=Math.round(h*scale);if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch;gl.viewport(0,0,cw,ch)}const x=Math.min(1,w/h/s.ratio),y=Math.min(1,s.ratio/(w/h));gl.uniform2f(u.crop,x,y);const pos=host.classList.contains('hero')&&matchMedia('(max-width:760px)').matches ? .62 : s.pos;gl.uniform2f(u.center,x*.5+(1-x)*pos,.5);gl.uniform1f(u.t,t);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(gl.getError()===gl.NO_ERROR)c.classList.add('ready');else c.classList.remove('ready')}}requestAnimationFrame(frame)})();
