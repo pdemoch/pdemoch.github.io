@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const media=matchMedia('(min-width:900px) and (min-height:720px) and (pointer:fine)');
+const media=matchMedia('all');
 const reduced=matchMedia('(prefers-reduced-motion:reduce)');
 const panels=['hero','nexus','forja','about'].map(id=>document.getElementById(id));
 if(panels.some(p=>!p))return;
@@ -40,8 +40,6 @@ function mode(){
 }
 window.addEventListener('wheel',e=>{
  if(!enabled||e.ctrlKey||e.metaKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
- const panel=panels[active];
- if(panel.scrollHeight>panel.clientHeight+3&&((e.deltaY>0&&panel.scrollTop+panel.clientHeight<panel.scrollHeight-3)||(e.deltaY<0&&panel.scrollTop>3)))return;
  e.preventDefault();
  const now=performance.now();
  if(now-lastWheel>180){locked=false;acc=0}
@@ -69,5 +67,9 @@ document.addEventListener('click',e=>{
  e.preventDefault();go(i);
 });
 window.addEventListener('hashchange',()=>{const i=hashIndex();if(enabled&&i>=0)go(i,false)});
-media.addEventListener?.('change',mode);window.addEventListener('resize',mode,{passive:true});mode();
+let touch=null;
+window.addEventListener('touchstart',e=>{if(e.touches.length!==1||e.target.closest('.helmet-stage,button,a')){touch=null;return}touch={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
+window.addEventListener('touchend',e=>{if(!touch)return;const p=e.changedTouches[0],dy=touch.y-p.clientY,dx=touch.x-p.clientX;touch=null;if(Math.abs(dy)>45&&Math.abs(dy)>Math.abs(dx)*1.3&&performance.now()>=transitionUntil)go(active+Math.sign(dy))},{passive:true});
+window.addEventListener('touchcancel',()=>touch=null,{passive:true});
+media.addEventListener?.('change',mode);mode();
 })();
