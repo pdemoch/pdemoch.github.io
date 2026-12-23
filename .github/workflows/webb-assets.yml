@@ -1,0 +1,31 @@
+name: Prepare original Webb images
+on:
+  workflow_dispatch:
+  push:
+    branches: [Pyhon]
+    paths: ['.github/workflows/webb-assets.yml']
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: Pyhon
+      - name: Download official original images
+        run: |
+          set -euo pipefail
+          mkdir -p assets/webb
+          for id in weic2205a weic2212a weic2216a; do
+            curl --fail --location --retry 3 --max-time 120 "https://cdn.esawebb.org/archives/images/screen/${id}.jpg" -o "assets/webb/${id}.jpg"
+            python -c 'from pathlib import Path; import sys; p=Path(sys.argv[1]); assert p.stat().st_size>10000 and p.read_bytes()[:3]==b"\xff\xd8\xff", "Not a JPEG"' "assets/webb/${id}.jpg"
+          done
+      - name: Save local assets
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add assets/webb
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Store official Webb photographs locally for pixel-safe animation"
+          git push origin HEAD:Pyhon
