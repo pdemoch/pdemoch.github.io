@@ -10,7 +10,17 @@
   if(!ctx)return;
   document.body.append(canvas);
   const points=[], sparks=[];
-  const maxPoints=100,maxSparks=70, lifetime=530;
+  const maxPoints=180,maxSparks=55,lifetime=880;
+  // Pre-render a soft Gaussian-like light cloud; no strokes or hard edges.
+  const haze=document.createElement('canvas');haze.width=haze.height=128;
+  const hc=haze.getContext('2d');
+  const gradient=hc.createRadialGradient(64,64,0,64,64,64);
+  gradient.addColorStop(0,'rgba(220,240,255,.72)');
+  gradient.addColorStop(.20,'rgba(177,218,255,.48)');
+  gradient.addColorStop(.46,'rgba(132,187,250,.20)');
+  gradient.addColorStop(.74,'rgba(105,156,232,.045)');
+  gradient.addColorStop(1,'rgba(105,156,232,0)');
+  hc.fillStyle=gradient;hc.fillRect(0,0,128,128);
   let w=0,h=0,raf=0,last=null,lastFrame=0,lastSpark=0;
   const allowed=()=>fine.matches&&!reduced.matches&&!document.hidden&&toggle?.getAttribute('aria-pressed')!=='true';
   function resize(){
@@ -33,42 +43,35 @@
     lastFrame=now;
     while(points.length&&now-points[0].t>lifetime)points.shift();
     ctx.clearRect(0,0,w,h);
-    ctx.lineCap='round';ctx.lineJoin='round';
-    // A tapered, continuous tail follows the actual pointer path.
-    for(let i=1;i<points.length;i++){
-      const a=points[i-1],b=points[i];
-      if(a.chain!==b.chain)continue;
-      const age=Math.max(0,1-(now-b.t)/lifetime);
-      const fade=age*age;
-      const width=.55+2.25*fade;
-      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
-      ctx.strokeStyle='rgba(130,195,255,'+(.12*fade)+')';
-      ctx.lineWidth=width*3.1;ctx.stroke();
-      ctx.strokeStyle='rgba(192,222,255,'+(.40*fade)+')';
-      ctx.lineWidth=width*1.5;ctx.stroke();
-      ctx.strokeStyle='rgba(250,253,255,'+(.75*fade)+')';
-      ctx.lineWidth=width*.65;ctx.stroke();
+    // Diffuse emission: old light expands and fades rather than drawing a line.
+    for(const p of points){
+      const age=Math.max(0,Math.min(1,(now-p.t)/lifetime));
+      const fade=Math.pow(1-age,2.7);
+      const radius=13+age*17;
+      const x=p.x+(p.driftX||0)*age*11;
+      const y=p.y+(p.driftY||0)*age*11;
+      ctx.globalAlpha=.29*fade;
+      ctx.drawImage(haze,x-radius,y-radius,radius*2,radius*2);
     }
-    // A small luminous nucleus fades when the mouse stops.
     const head=points[points.length-1];
     if(head){
-      const alpha=Math.max(0,1-(now-head.t)/210);
+      const alpha=Math.pow(Math.max(0,1-(now-head.t)/240),2);
       if(alpha>0){
-        const g=ctx.createRadialGradient(head.x,head.y,0,head.x,head.y,8);
-        g.addColorStop(0,'rgba(255,255,255,'+(.85*alpha)+')');
-        g.addColorStop(.2,'rgba(220,240,255,'+(.42*alpha)+')');
-        g.addColorStop(1,'rgba(130,190,255,0)');
-        ctx.fillStyle=g;ctx.fillRect(head.x-8,head.y-8,16,16);
+        ctx.globalAlpha=.40*alpha;
+        ctx.drawImage(haze,head.x-10,head.y-10,20,20);
       }
     }
+    ctx.globalAlpha=1;
     // Sparse, tiny dust motes are left behind, not pushed into the image.
     for(let i=sparks.length-1;i>=0;i--){
       const p=sparks[i],age=(now-p.t)/p.life;
       if(age>=1){sparks.splice(i,1);continue}
       p.x+=p.vx*dt;p.y+=p.vy*dt;
       const fade=(1-age)*(1-age);
-      ctx.fillStyle='rgba('+p.color+','+(.65*fade)+')';
-      ctx.beginPath();ctx.arc(p.x,p.y,p.r*(.45+.55*(1-age)),0,Math.PI*2);ctx.fill();
+      const radius=2+p.r*2+age*3;
+      ctx.globalAlpha=.30*fade;
+      ctx.drawImage(haze,p.x-radius,p.y-radius,radius*2,radius*2);
+      ctx.globalAlpha=1;
     }
     if(points.length||sparks.length)schedule();else{lastFrame=0;last=null}
   }
@@ -81,9 +84,9 @@
     }
     const dx=x-last.x,dy=y-last.y,dist=Math.hypot(dx,dy);
     if(dist<1)return;
-    const steps=Math.min(18,Math.max(1,Math.ceil(dist/5)));
+    const steps=Math.min(18,Math.max(1,Math.ceil(dist/6)));
     for(let i=1;i<=steps;i++){
-      const f=i/steps;points.push({x:last.x+dx*f,y:last.y+dy*f,t:now,chain});
+      const f=i/steps;points.push({x:last.x+dx*f,y:last.y+dy*f,t:now,chain,driftX:(Math.random()-.5)*.7,driftY:(Math.random()-.5)*.7});
     }
     if(points.length>maxPoints)points.splice(0,points.length-maxPoints);
     if(dist>7&&now-lastSpark>32){
@@ -92,7 +95,7 @@
       for(let i=0;i<n;i++){
         const k=Math.random(),angle=Math.atan2(dy,dx)+Math.PI+(Math.random()-.5)*1.4;
         const speed=8+Math.random()*17;
-        sparks.push({x:last.x+dx*k,y:last.y+dy*k,t:now,life:260+Math.random()*260,r:.45+Math.random()*.65,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,color:Math.random()<.18?'255,215,169':'200,230,255'});
+        sparks.push({x:last.x+dx*k,y:last.y+dy*k,t:now,life:480+Math.random()*300,r:.45+Math.random()*.65,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,color:Math.random()<.18?'255,215,169':'200,230,255'});
       }
       if(sparks.length>maxSparks)sparks.splice(0,sparks.length-maxSparks);
     }
